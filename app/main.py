@@ -289,6 +289,7 @@ async def start_generation(project_id: int):
     """
     Start the full generation workflow.
     Smart resume: if chapters exist, skip to compilation.
+    ✅ FIXED: Loads conversation brief properly
     """
     try:
         session = get_session()
@@ -301,7 +302,7 @@ async def start_generation(project_id: int):
             existing_chapters = session.query(Chapter)\
                 .filter_by(project_id=project_id)\
                 .filter(
-                    (Chapter.final_content.isnot(None)) | 
+                    (Chapter.final_content.isnot(None)) |
                     (Chapter.draft_content.isnot(None))
                 )\
                 .count()
@@ -335,22 +336,19 @@ async def start_generation(project_id: int):
         finally:
             session.close()
 
-        # ✅ Parse brief JSON
+        # ✅ FIX: Load brief from conversation
         brief_data = json.loads(brief_json) if brief_json else {}
+        story_brief = brief_data.get("brief")  # ← Extract conversation brief!
+        director_state = brief_data.get("director_state", {})
         initial_prompt = brief_data.get("initial_prompt", "Generate a story")
 
-        # Initialize state (using extracted values)
+        # ✅ Initialize state with conversation brief
         initial_state = {
             "project_id": project_id,
             "project_type": project_type_value,
             "initial_prompt": initial_prompt,
-            "director_state": {
-                "messages": [],
-                "turn_count": 0,
-                "total_tokens": 0,
-                "completed": False
-            },
-            "story_brief": None,
+            "director_state": director_state,
+            "story_brief": story_brief if story_brief else None,  # ← Pass the brief!
             "story_bible": None,
             "outline": None,
             "current_chapter_index": 0,
@@ -517,15 +515,19 @@ async def get_quota_stats():
 
 @app.get("/api/projects/{project_id}/status")
 async def project_status(project_id: int):
+    """Get current project status with progress tracking"""
     session = get_session()
     try:
         project = session.query(Project).filter_by(id=project_id).first()
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
+        
         return JSONResponse(
             {
                 "project_id": project.id,
                 "status": project.status.value if hasattr(project.status, "value") else str(project.status),
+                "current_phase": project.current_phase if hasattr(project, "current_phase") else "Unknown",
+                "progress_message": project.progress_message if hasattr(project, "progress_message") else "",
                 "completed_chapters": project.completed_chapters,
                 "total_chapters": project.total_chapters,
             }

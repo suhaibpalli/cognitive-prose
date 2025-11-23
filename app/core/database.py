@@ -59,6 +59,10 @@ class Project(Base):
     outline_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     bible_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     
+    # ✅ NEW: Progress tracking
+    current_phase: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default="Idle")
+    progress_message: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    
     # Metadata
     total_chapters: Mapped[int] = mapped_column(Integer, default=0)
     completed_chapters: Mapped[int] = mapped_column(Integer, default=0)

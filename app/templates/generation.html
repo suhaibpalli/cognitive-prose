@@ -22,12 +22,15 @@
             </button>
             {% endif %}
 
-            <!-- ✅ ADD THIS: Compile button for existing chapters -->
             {% if chapters and chapters|length > 0 %}
             <button id="compileBtn" class="btn btn-secondary">
                 📖 Compile Existing Chapters
             </button>
             {% endif %}
+
+            <button id="downloadMarkdownBtn" class="btn btn-secondary">
+                📄 Download Markdown
+            </button>
         </div>
     </div>
 
@@ -107,6 +110,7 @@
 {% block scripts %}
 <script>
 const projectId = {{ project.id }};
+let pollInterval;
 
 document.getElementById('startGenBtn')?.addEventListener('click', async () => {
     if (!confirm('Start generating the book? This may take 30-60 minutes.')) {
@@ -118,7 +122,10 @@ document.getElementById('startGenBtn')?.addEventListener('click', async () => {
     btn.textContent = '⏳ Generating...';
     
     addJournalEntry('🚀 Starting generation workflow...');
-    
+
+    // ✅ Start real-time progress polling
+    startProgressPolling();
+
     try {
         const response = await fetch(`/api/projects/${projectId}/generate`, {
             method: 'POST'
@@ -131,21 +138,74 @@ document.getElementById('startGenBtn')?.addEventListener('click', async () => {
             if (data.warnings && data.warnings.length > 0) {
                 data.warnings.forEach(w => addJournalEntry(`⚠️ ${w}`));
             }
+            stopProgressPolling();
             setTimeout(() => location.reload(), 2000);
         } else {
             addJournalEntry('❌ Generation failed');
+            stopProgressPolling();
             btn.disabled = false;
             btn.textContent = '🚀 Start Generation';
         }
     } catch (error) {
         console.error('Error:', error);
         addJournalEntry('❌ Error: ' + error.message);
+        stopProgressPolling();
         btn.disabled = false;
         btn.textContent = '🚀 Start Generation';
     }
 });
 
-// ✅ Compile existing chapters button
+// Download markdown button
+document.getElementById('downloadMarkdownBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('downloadMarkdownBtn');
+    const originalText = btn.textContent;
+    
+    btn.disabled = true;
+    btn.textContent = '⏳ Downloading...';
+    
+    try {
+        const response = await fetch(`/api/projects/${projectId}/download`);
+        
+        if (response.ok) {
+            // Get the blob and create download link
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            
+            // Get filename from Content-Disposition header or use default
+            const contentDisposition = response.headers.get('Content-Disposition');
+            let filename = `book_${projectId}.md`;
+            if (contentDisposition) {
+                const filenameMatch = contentDisposition.match(/filename="?(.+)"?/);
+                if (filenameMatch) {
+                    filename = filenameMatch[1];
+                }
+            }
+            
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+            
+            addJournalEntry('✅ Markdown downloaded successfully');
+        } else {
+            const errorData = await response.json().catch(() => ({ detail: 'Book not found. Please compile chapters first.' }));
+            addJournalEntry(`❌ ${errorData.detail || 'Download failed'}`);
+            alert(errorData.detail || 'Book not found. Please compile chapters first.');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        addJournalEntry('❌ Error: ' + error.message);
+        alert('Failed to download markdown: ' + error.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+});
+
+// Compile existing chapters button
 document.getElementById('compileBtn')?.addEventListener('click', async () => {
     if (!confirm('Compile book from existing chapters without re-running generation?')) {
         return;
@@ -192,27 +252,46 @@ function addJournalEntry(text) {
     journal.scrollTop = journal.scrollHeight;
 }
 
-// Poll for updates during generation
-let pollInterval;
-function startPolling() {
+// ✅ New: progress polling
+function startProgressPolling() {
     pollInterval = setInterval(async () => {
         try {
             const response = await fetch(`/api/projects/${projectId}/status`);
             const data = await response.json();
-            
+
+            // Show phase and message if available
+            if (data.current_phase && data.progress_message) {
+                addJournalEntry(`${data.current_phase}: ${data.progress_message}`);
+            }
+
+            // Update completed chapters in overview if returned
+            if (data.completed_chapters !== undefined) {
+                // First .progress-stat is completed chapters
+                document.querySelectorAll('.progress-stat .stat-value')[0].textContent = data.completed_chapters;
+            }
+
+            // Check if completed
             if (data.status === 'completed') {
-                clearInterval(pollInterval);
-                location.reload();
+                stopProgressPolling();
+                setTimeout(() => location.reload(), 2000);
             }
         } catch (error) {
             console.error('Polling error:', error);
         }
-    }, 5000);
+    }, 3000);
 }
 
-// Start polling if generation is in progress
+function stopProgressPolling() {
+    if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+    }
+}
+
+// Start polling and show journal if generation is already in progress
 if ({{ 'true' if project.status == 'generating' else 'false' }}) {
-    startPolling();
+    startProgressPolling();
+    addJournalEntry('🔄 Generation in progress...');
 }
 </script>
 {% endblock %}

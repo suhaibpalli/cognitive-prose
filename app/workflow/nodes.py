@@ -14,6 +14,23 @@ from app.agents.compiler import CompilerAgent
 from app.core.database import get_session, Chapter, Project, ChapterStatus
 from app.config import settings
 
+# === PROGRESS TRACKING SUPPORT ===
+
+def update_progress(project_id: int, phase: str, message: str):
+    """Update project progress in database"""
+    session = get_session()
+    try:
+        project = session.query(Project).filter_by(id=project_id).first()
+        if project:
+            project.current_phase = phase
+            project.progress_message = message
+            session.commit()
+            logger.info(f"📊 Progress: {phase} - {message}")
+    except Exception as e:
+        logger.error(f"Failed to update progress: {e}")
+    finally:
+        session.close()
+
 # Initialize agents
 director_agent = CreativeDirectorAgent()
 architect_agent = ArchitectAgent()
@@ -22,8 +39,12 @@ critic_agent = CriticAgent()
 continuity_agent = ContinuityAgent()
 compiler_agent = CompilerAgent()
 
+
 async def director_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """Director agent node - handles brief creation"""
+
+    project_id = state.get("project_id")
+    update_progress(project_id, "Director", "Creating story brief...")
 
     logger.info("🎬 Director: Gathering brief...")
 
@@ -59,10 +80,15 @@ async def director_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
         logger.success(f"✅ Brief created: {result['brief'].title}")
 
+    update_progress(project_id, "Director", "Brief complete!")
     return state
+
 
 async def architect_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """Architect agent node"""
+    project_id = state.get("project_id")
+    update_progress(project_id, "Architect", "Creating story outline...")
+
     logger.info("🏗️ Architect: Creating outline...")
     result = await architect_agent.run(state)
     
@@ -84,7 +110,9 @@ async def architect_node(state: Dict[str, Any]) -> Dict[str, Any]:
     finally:
         session.close()
     
+    update_progress(project_id, "Architect", f"Outline complete! {len(state['outline'])} chapters planned")
     return result
+
 
 async def setup_chapter_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """Setup node: Load next chapter outline and reset retry counter."""
@@ -155,6 +183,7 @@ async def setup_chapter_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     return state
 
+
 # --- Solution 2: Cross-Chapter Validation (Continuity Check Node) ---
 async def continuity_check_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -204,12 +233,20 @@ async def continuity_check_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     return state
 
-async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Writer agent node
 
-    🚩 ENHANCED: Writer node now passes continuity_constraints to the writer agent
-    to support upgraded continuity-aware prompts.
-    """
+async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Writer agent node"""
+
+    project_id = state.get("project_id")
+    current_index = state.get("current_chapter_index", 0)
+    total_chapters = len(state.get("outline", []))
+
+    update_progress(
+        project_id,
+        "Writer",
+        f"Writing chapter {current_index + 1}/{total_chapters}..."
+    )
+
     logger.info(f"📥 [WRITER] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [WRITER] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -263,15 +300,24 @@ async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
     finally:
         session.close()
 
+    update_progress(
+        project_id,
+        "Writer",
+        f"Chapter {current_index + 1} drafted ({len(state['current_draft'].split())} words)"
+    )
+
     logger.info(f"📤 [WRITER] Returning state with keys: {list(state.keys())}")
     return state
 
-async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Critic agent node
 
-    🚩 ENHANCED: Critic node expects the agent prompt to recognize and handle
-    spatial/temporal continuity checks and adds any errors to the result.
-    """
+async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Critic agent node"""
+
+    project_id = state.get("project_id")
+    current_index = state.get("current_chapter_index", 0)
+
+    update_progress(project_id, "Critic", f"Reviewing chapter {current_index + 1}...")
+
     logger.info(f"📥 [CRITIC] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [CRITIC] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -317,15 +363,25 @@ async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
     finally:
         session.close()
 
+    score = state.get("critic_score", 0)
+    update_progress(
+        project_id,
+        "Critic",
+        f"Chapter {current_index + 1} scored {score}/10"
+    )
+
     logger.info(f"📤 [CRITIC] Returning state with keys: {list(state.keys())}")
     return state
 
-async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Continuity agent node
 
-    🚩 ENHANCED: After each chapter, the agent's update_bible now expects to
-    insert a `current_state` field with structured spatial and timeline data.
-    """
+async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Continuity agent node"""
+
+    project_id = state.get("project_id")
+    current_index = state.get("current_chapter_index", 0)
+
+    update_progress(project_id, "Continuity", f"Updating story bible after chapter {current_index + 1}...")
+
     logger.info(f"📥 [CONTINUITY] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [CONTINUITY] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -396,13 +452,24 @@ async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
     # Increment chapter index for next iteration
     state["current_chapter_index"] = state.get("current_chapter_index", 0) + 1
 
+    update_progress(
+        project_id,
+        "Continuity",
+        f"Chapter {current_index + 1} complete! Moving to next..."
+    )
+
     logger.info(f"📤 [CONTINUITY] Returning state with keys: {list(state.keys())}")
     logger.info(f"📤 [CONTINUITY] Moving to chapter {state['current_chapter_index'] + 1}")
 
     return state
 
+
 async def compiler_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """Compiler agent node"""
+    project_id = state.get("project_id")
+
+    update_progress(project_id, "Compiler", "Compiling final book...")
+
     logger.info("📖 Compiler: Assembling final book...")
     
     result = await compiler_agent.run(state)
@@ -417,5 +484,7 @@ async def compiler_node(state: Dict[str, Any]) -> Dict[str, Any]:
             session.commit()
     finally:
         session.close()
-    
+
+    update_progress(project_id, "Completed", "Book finished!")
+
     return result
