@@ -1,5 +1,5 @@
 """
-Main LangGraph workflow definition.
+Main LangGraph workflow definition, with enhanced continuity tracking, critic, and writer node integration.
 """
 from typing import Dict, Any
 from loguru import logger
@@ -24,13 +24,13 @@ from app.workflow.nodes import (
     writer_node,
     critic_node,
     continuity_node,
-    compiler_node
+    compiler_node,
+    # --- For continuity: add future editor/continuity nodes as needed
 )
 from app.workflow.conditions import (
     should_rewrite_chapter,
     should_continue_chapters
 )
-
 
 def create_story_graph() -> "StateGraph":
     if not LANGGRAPH_AVAILABLE:
@@ -45,11 +45,14 @@ def create_story_graph() -> "StateGraph":
     """
     Create the complete story generation workflow.
     
-    Graph structure:
-    START → Director → Architect → [Chapter Loop] → Compiler → END
+    NOW WITH: 
+    - Enhanced continuity info propagated throughout the process.
+    - Critic and writer use continuity_constraints.
+    - Structured continuity check after each chapter.
     
-    Chapter Loop:
-    Setup → Writer → Critic → (rewrite if needed) → Continuity → (next chapter)
+    Graph structure:
+    START → Director → Architect → Setup → Writer → Critic (rewrite loop) → Continuity → (loop) → Compiler → END
+    
     """
     
     # Create graph
@@ -59,8 +62,8 @@ def create_story_graph() -> "StateGraph":
     workflow.add_node("director", director_node)
     workflow.add_node("architect", architect_node)
     workflow.add_node("setup_chapter", setup_chapter_node)
-    workflow.add_node("writer", writer_node)
-    workflow.add_node("critic", critic_node)
+    workflow.add_node("writer", writer_node)    # Will receive continuity_constraints in state
+    workflow.add_node("critic", critic_node)    # Will receive continuity_constraints in state
     workflow.add_node("continuity", continuity_node)
     workflow.add_node("compiler", compiler_node)
     
@@ -79,23 +82,23 @@ def create_story_graph() -> "StateGraph":
     # Writer → Critic
     workflow.add_edge("writer", "critic")
     
-    # Critic → Conditional (rewrite or continue)
+    # Critic → Conditional (rewrite or continue based on continuity-aware review)
     workflow.add_conditional_edges(
         "critic",
         should_rewrite_chapter,
         {
             "writer": "writer",        # Needs rewrite
-            "continuity": "continuity"  # Approved
+            "continuity": "continuity"  # Approved, send to continuity node
         }
     )
     
-    # ✅ Continuity → Conditional (next chapter or compile)
+    # Continuity node tracks structured location/timeline & updates state before next loop
     workflow.add_conditional_edges(
         "continuity",
         should_continue_chapters,
         {
-            "writer": "setup_chapter",  # FIXED: Map 'writer' return to actual node
-            "compiler": "compiler"
+            "writer": "setup_chapter",    # Prepare new chapter with updated continuity in state
+            "compiler": "compiler"        # Final: compile
         }
     )
     
@@ -110,18 +113,15 @@ def compile_graph(use_checkpointer: bool = True):
     Compile the graph with optional checkpointing.
     """
     workflow = create_story_graph()
-    # If we returned a stub (no langgraph), just return it
     if not LANGGRAPH_AVAILABLE:
         return workflow
 
     if use_checkpointer:
-        # Use memory checkpointer for MVP
-        # In production, use SQLite checkpointer
+        # Use memory checkpointer for MVP; can swap for SQLite in production
         memory = MemorySaver()
         return workflow.compile(checkpointer=memory)
     else:
         return workflow.compile()
-
 
 # Global compiled graph
 story_graph = compile_graph(use_checkpointer=True)

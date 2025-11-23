@@ -155,8 +155,61 @@ async def setup_chapter_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     return state
 
+# --- Solution 2: Cross-Chapter Validation (Continuity Check Node) ---
+async def continuity_check_node(state: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Pre-flight check: Ensure next chapter starts where last one ended.
+    """
+    current_index = state.get("current_chapter_index", 0)
+
+    # Skip for first chapter
+    if current_index == 0:
+        return state
+
+    # Get last chapter's ending state
+    story_bible = state.get("story_bible")
+    current_state = None
+    if isinstance(story_bible, dict):
+        current_state = story_bible.get("current_state", {})
+    elif story_bible and hasattr(story_bible, "current_state"):
+        current_state = story_bible.current_state if hasattr(story_bible, "current_state") else {}
+    else:
+        current_state = {}
+
+    # Get next chapter's outline
+    outline = state.get("outline", [])
+    next_chapter = outline[current_index] if current_index < len(outline) else {}
+
+    # Try to extract 'setting' from outline entry, otherwise fallback to title or empty string.
+    outline_setting = (
+        next_chapter.get("setting", "")
+        if isinstance(next_chapter, dict)
+        else getattr(next_chapter, "setting", "")
+    )
+    actual_location = current_state.get("exact_location", "")
+
+    logger.info(f"🔍 Continuity Check:")
+    logger.info(f"  Last chapter ended at: {actual_location}")
+    logger.info(f"  Next chapter outline says: {outline_setting}")
+
+    # ✅ Add continuity constraint to state (for enhanced prompt in writer node)
+    state["continuity_constraints"] = {
+        "must_start_at": actual_location,
+        "current_time": current_state.get("time_of_day"),
+        "character_positions": current_state.get("character_positions", {}),
+        "key_items": current_state.get("key_items", {})
+    }
+
+    logger.info(f"✅ Continuity constraints added to state")
+
+    return state
+
 async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Writer agent node"""
+    """Writer agent node
+
+    🚩 ENHANCED: Writer node now passes continuity_constraints to the writer agent
+    to support upgraded continuity-aware prompts.
+    """
     logger.info(f"📥 [WRITER] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [WRITER] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -175,7 +228,12 @@ async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
     else:
         logger.info(f"✍️ Writer: Drafting chapter {chapter_num} [ID: {chapter_id}]")
 
-    # Call writer agent
+    # --- ENHANCEMENT ---
+    # If the state has continuity_constraints (from continuity_check_node), keep them (for prompt inclusion).
+    # Otherwise, for chapter 1, don't provide them (the writer prompt will ignore).
+    # Call writer agent with state as-is (constraints included).
+    # -------------------
+
     result = await writer_agent.run(state)
 
     # Update state with result
@@ -209,7 +267,11 @@ async def writer_node(state: Dict[str, Any]) -> Dict[str, Any]:
     return state
 
 async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Critic agent node"""
+    """Critic agent node
+
+    🚩 ENHANCED: Critic node expects the agent prompt to recognize and handle
+    spatial/temporal continuity checks and adds any errors to the result.
+    """
     logger.info(f"📥 [CRITIC] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [CRITIC] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -224,7 +286,8 @@ async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     logger.info(f"🔍 Critic: Reviewing chapter {chapter_num} [ID: {chapter_id}]")
 
-    # Call critic agent
+    # Call critic agent - prompt will now include continuity scoring and will add a
+    # continuity_errors field to the result JSON as instructed in the new prompt template.
     result = await critic_agent.run(state)
 
     # Update state with result
@@ -237,9 +300,14 @@ async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
         if chapter:
             chapter.critic_score = state.get("critic_score")
             chapter.critic_feedback = state.get("critic_feedback")
+            # Optionally, store continuity_errors if present for analytics/debugging
+            if "continuity_errors" in state:
+                chapter.continuity_errors = json.dumps(state["continuity_errors"])
             chapter.status = ChapterStatus.REVIEWING
             session.commit()
             logger.info(f"✅ Updated critic score for chapter {chapter_id}: {chapter.critic_score}/10")
+            if "continuity_errors" in state and state["continuity_errors"]:
+                logger.warning(f"🛑 Continuity errors for chapter {chapter_id}: {state['continuity_errors']}")
         else:
             raise ValueError(f"❌ CRITICAL: Chapter {chapter_id} not found!")
     except Exception as e:
@@ -253,8 +321,11 @@ async def critic_node(state: Dict[str, Any]) -> Dict[str, Any]:
     return state
 
 async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Continuity agent node"""
+    """Continuity agent node
 
+    🚩 ENHANCED: After each chapter, the agent's update_bible now expects to
+    insert a `current_state` field with structured spatial and timeline data.
+    """
     logger.info(f"📥 [CONTINUITY] Received state keys: {list(state.keys())}")
     logger.info(f"📥 [CONTINUITY] current_chapter_id={state.get('current_chapter_id')}")
 
@@ -269,10 +340,11 @@ async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     logger.info(f"📚 Continuity: Updating memory for chapter {chapter_num} [ID: {chapter_id}]")
 
-    # Call continuity agent
+    # Call continuity agent, which now updates bible with current_state (spatial/timeline)
+    # The result now should contain a story_bible (potentially with .current_state, or equivalent structure)
     result = await continuity_agent.run(state)
 
-    # Update state with result
+    # Update state with result (expecting story_bible with 'current_state')
     state.update(result)
 
     # Mark chapter as APPROVED in database
@@ -300,7 +372,7 @@ async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
     finally:
         session.close()
 
-    # Update project's completed chapters count and story bible
+    # Update project's completed chapters count and story bible, including new current_state field.
     try:
         session = get_session()
         project = session.query(Project).filter_by(id=state["project_id"]).first()
@@ -309,6 +381,7 @@ async def continuity_node(state: Dict[str, Any]) -> Dict[str, Any]:
                 .filter_by(project_id=state["project_id"], status=ChapterStatus.APPROVED)\
                 .count()
             project.completed_chapters = approved_count
+            # Save updated bible, including current_state (spatial/timeline, etc)
             project.bible_json = json.dumps(
                 state.get("story_bible").model_dump() if hasattr(state.get("story_bible"), "model_dump") 
                 else state.get("story_bible"),

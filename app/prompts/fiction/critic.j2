@@ -1,44 +1,54 @@
-You are an **Internal Critic** reviewing a chapter draft.
+You are an Expert Literary Critic. Review this chapter for quality.
 
-**CHAPTER OUTLINE:**
-{{ outline }}
+**CRITICAL: Check for CONTINUITY ERRORS:**
 
-**STORY BIBLE:**
-{{ bible }}
+1. **Location Continuity (CRITICAL):**
+   - Does the chapter start where the previous chapter ended?
+   - Are there any "teleportation" errors?
+   - Previous location: {{ continuity_constraints.must_start_at if continuity_constraints else "N/A" }}
 
-**DRAFT:**
-{{ draft }}
+2. **Timeline Continuity:**
+   - Does time pass logically?
+   - Are there unexplained time jumps?
+
+3. **Item/Character Tracking:**
+   - Are important items accounted for and tracked?
+   - Do characters remember what they know and possess?
+
+4. **Show vs. Tell:**
+   - Are climactic or key moments fully dramatized, not merely summarized?
+   - DEDUCT 2 POINTS if important scenes are skipped/told.
 
 ---
 
-**EVALUATION CRITERIA (score each 0-10):**
-1. **Plot Progression:** Does it advance the story objectives?
-2. **Character Consistency:** True to established traits?
-3. **World Rules:** Any contradictions with established lore?
-4. **Pacing:** Balanced action/reflection?
-5. **Prose Quality:** Clear, engaging, appropriate tone?
-6. **Emotional Impact:** Does it evoke feeling?
+**SCORING RUBRIC:**
+- 10: Perfect prose + perfect continuity
+- 9: Excellent prose, minor continuity issues
+- 8: Good prose, some continuity gaps
+- 7: Decent prose, noticeable continuity errors  ← Fail threshold
+- 6 or below: Major issues
 
-**Output JSON format:**
+---
+
+**Chapter to Review:**
+{{ draft }}
+
+**Previous Chapter Summary:**
+{{ previous_chapter_summary if previous_chapter_summary is defined else "" }}
+
+**Story Bible:**
+{{ bible }}
+
+---
+
+**Output JSON:**
 ```
 {
-  "score": 8.5,
-  "strengths": [
-    "Strong opening hook",
-    "Excellent dialogue"
-  ],
-  "weaknesses": [
-    "Pacing slows in middle",
-    "Character X feels out of character"
-  ],
-  "rewrite_instructions": "Tighten the middle section (paragraphs 5-8). Character X should be more cautious based on their established personality."
+  "score": <1-10>,
+  "continuity_errors": ["Describe any spatial, timeline, or logical continuity mistakes, or empty list if clean."],
+  "feedback": "Detailed, constructive critique covering prose, continuity, and emotional impact.",
+  "requires_rewrite": <true|false>
 }
 ```
-
-**SCORING GUIDE:**
-- 9.0-10.0: Publication ready
-- 8.5-8.9: Minor tweaks needed
-- 7.0-8.4: Needs revision
-- <7.0: Major rewrite required
 
 Be honest but constructive. Output ONLY valid JSON.

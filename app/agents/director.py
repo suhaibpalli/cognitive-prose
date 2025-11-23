@@ -1,7 +1,7 @@
 """
 Creative Director Agent - Conversational brief gathering.
 """
-import json  # ✅ ADD THIS if not already present
+import json
 from typing import Dict, Any, List
 from loguru import logger
 
@@ -59,6 +59,7 @@ class CreativeDirectorAgent(BaseAgent):
     ) -> Dict[str, Any]:
         """
         Continue conversation or force brief generation if limits reached.
+        Returns full updated conversation_history for API-side state management.
         """
         # Circuit Breaker 1: Turn limit
         if turn_count >= settings.max_director_turns:
@@ -83,28 +84,57 @@ class CreativeDirectorAgent(BaseAgent):
         # Normal conversation flow
         conversation_history.append({"role": "user", "content": user_message})
 
-        # Check if user wants to proceed
-        if any(phrase in user_message.lower() for phrase in [
-            "let's start", "begin writing", "good enough", "that's all"
-        ]):
+        # ✅ NEW: Only proceed if user is explicit about starting generation
+        proceed_phrases = [
+            "let's start",
+            "begin writing",
+            "start generation",
+            "that's all",
+            "that's enough"
+        ]
+        if any(phrase in user_message.lower() for phrase in proceed_phrases):
             logger.info("✅ User signaled readiness. Generating brief.")
             return await self.force_generate_brief(
                 project_type, conversation_history, reason="user_ready"
             )
 
+        # ✅ NEW: Always prepend strict system prompt to conversation (guardrail)
+        system_prompt = self.render_prompt(
+            project_type=project_type,
+            template_name="director",
+            mode="start"
+        )
+
+        messages_with_system = [
+            {"role": "system", "content": system_prompt}
+        ] + conversation_history
+
         # Continue asking questions
-        response = await self.call_llm(conversation_history)
+        response = await self.call_llm(messages_with_system)
+        response_content = response["content"]
+
+        # ✅ NEW: Safety check - if response is too long, force a retry with stricter prompt
+        word_count = len(response_content.split())
+        if word_count > 100:
+            logger.warning(f"⚠️ Director response too long ({word_count} words). Likely a story, not a question!")
+            retry_prompt = "Ask ONLY ONE short question about the story. Do not write prose. Keep it under 30 words."
+            # Add current (problematic) assistant message + instruction to retry
+            messages_with_system.append({"role": "assistant", "content": response_content})
+            messages_with_system.append({"role": "user", "content": retry_prompt})
+            response = await self.call_llm(messages_with_system)
+            response_content = response["content"]
 
         conversation_history.append({
             "role": "assistant",
-            "content": response["content"]
+            "content": response_content
         })
 
         return {
-            "assistant_message": response["content"],
+            "assistant_message": response_content,
             "tokens_used": response["usage"]["total_tokens"],
             "continue": True,
-            "brief": None
+            "brief": None,
+            "conversation_history": conversation_history
         }
 
     async def force_generate_brief(

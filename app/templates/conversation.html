@@ -36,64 +36,95 @@
 const projectId = {{ project.id }};
 let messageHistory = [];
 
-// Load initial message
-async function loadInitialMessage() {
-    // In full implementation, this would call the Director agent
-    addMessage('assistant', 'Hello! I\'m your Creative Director. Tell me about your story idea - what genre, themes, or characters are you thinking about?');
-}
-
 function addMessage(role, content) {
     const messagesDiv = document.getElementById('messages');
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${role}`;
-    
+
     const avatarDiv = document.createElement('div');
     avatarDiv.className = 'message-avatar';
     avatarDiv.textContent = role === 'assistant' ? '🎬' : '👤';
-    
+
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
     contentDiv.textContent = content;
-    
+
     messageDiv.appendChild(avatarDiv);
     messageDiv.appendChild(contentDiv);
     messagesDiv.appendChild(messageDiv);
-    
+
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
-    
+
     messageHistory.push({role, content});
 }
 
-document.getElementById('chatForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    
-    const input = document.getElementById('messageInput');
-    const message = input.value.trim();
-    
-    if (!message) return;
-    
-    addMessage('user', message);
-    input.value = '';
-    
-    // Send to backend
+// Load initial message from backend (optionally from saved state)
+async function loadInitialMessage() {
     try {
         const formData = new FormData();
-        formData.append('message', message);
-        
+        formData.append('message', '');  // ✅ Send empty string instead of no field
+
         const response = await fetch(`/api/conversation/${projectId}/message`, {
             method: 'POST',
             body: formData
         });
-        
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
         const data = await response.json();
-        
         addMessage('assistant', data.assistant_message);
-        
-        if (!data.continue) {
-            // Conversation complete, move to outline
-            setTimeout(() => {
+
+        // If already completed, show completion UI
+        if (!data.continue || data.brief_ready) {
+            document.getElementById('chatForm').style.display = 'none';
+            const skipBtn = document.getElementById('skipBtn');
+            skipBtn.textContent = 'Start Generation →';
+            skipBtn.onclick = () => {
                 window.location.href = `/project/${projectId}`;
-            }, 2000);
+            };
+        }
+    } catch (err) {
+        console.error('Failed to load initial message:', err);
+        // Fallback default message
+        addMessage('assistant', "Hello! I'm your Creative Director. Tell me about your story idea - what genre, themes, or characters are you thinking about?");
+    }
+}
+
+document.getElementById('chatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const input = document.getElementById('messageInput');
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    addMessage('user', message);
+    input.value = '';
+
+    // Send to backend
+    try {
+        const formData = new FormData();
+        formData.append('message', message);
+
+        const response = await fetch(`/api/conversation/${projectId}/message`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        addMessage('assistant', data.assistant_message);
+
+        if (!data.continue || data.brief_ready) {
+            // Conversation complete, show Start Generation button
+            document.getElementById('chatForm').style.display = 'none';
+            const skipBtn = document.getElementById('skipBtn');
+            skipBtn.textContent = 'Start Generation →';
+            skipBtn.onclick = () => {
+                window.location.href = `/project/${projectId}`;
+            };
         }
     } catch (error) {
         console.error('Error:', error);
@@ -102,8 +133,14 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
 });
 
 document.getElementById('skipBtn').addEventListener('click', () => {
-    if (confirm('Skip the conversation and generate a basic outline?')) {
+    // Provide single function for both skip and start generation
+    const skipBtn = document.getElementById('skipBtn');
+    if (skipBtn.textContent.includes('Start Generation')) {
         window.location.href = `/project/${projectId}`;
+    } else {
+        if (confirm('Skip the conversation and generate a basic outline?')) {
+            window.location.href = `/project/${projectId}`;
+        }
     }
 });
 

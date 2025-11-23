@@ -9,6 +9,8 @@ from pathlib import Path
 from loguru import logger
 import sys
 from datetime import datetime
+import json  # 🔴 Ensure json import is global for new endpoint
+from typing import Optional  # ✅ Required for conversation POST fix
 
 from app.config import settings
 from app.core.database import init_db, get_session, Project, Chapter
@@ -104,7 +106,6 @@ async def create_project(
     """Create new project and start director conversation"""
     from app.core.database import Project as DBProject
     from app.core.database import ProjectType as DBProjectType
-    import json
 
     try:
         # Validate project type (from pydantic enum string -> DB enum)
@@ -176,18 +177,111 @@ async def conversation_page(request: Request, project_id: int):
 @app.post("/api/conversation/{project_id}/message")
 async def send_message(
     project_id: int,
-    message: str = Form(...)
+    message: Optional[str] = Form(None)
 ):
     """
-    Send message to director agent.
-    This is a simplified version - in full implementation,
-    this would maintain conversation state and call director agent.
+    Send message to director agent and maintain conversation state.
+
+    If message is None/empty, return initial greeting or current state.
     """
-    # TODO: Implement full director conversation loop
-    return JSONResponse({
-        "assistant_message": "Great! Tell me more about your main character.",
-        "continue": True
-    })
+    try:
+        session = get_session()
+        try:
+            # Load project
+            project = session.query(Project).filter_by(id=project_id).first()
+            if not project:
+                raise HTTPException(status_code=404, detail="Project not found")
+
+            # Load brief JSON to get conversation state
+            brief_data = json.loads(project.brief_json) if project.brief_json else {}
+
+            # Initialize or load director state
+            director_state = brief_data.get("director_state", {
+                "messages": [],
+                "turn_count": 0,
+                "total_tokens": 0,
+                "completed": False
+            })
+
+            # Check if already completed
+            if director_state.get("completed"):
+                return JSONResponse({
+                    "assistant_message": "We're all set! Click 'Start Generation' to begin writing.",
+                    "continue": False,
+                    "brief_ready": True
+                })
+
+            project_type = project.project_type.value if hasattr(project.project_type, "value") else str(project.project_type)
+
+        finally:
+            session.close()
+        
+        # ✅ NEW: Handle initial page load (no message)
+        if not message or message.strip() == "":
+            # Return initial greeting or last assistant message
+            if director_state["messages"]:
+                # Return last assistant message, if available
+                for msg in reversed(director_state["messages"]):
+                    if msg["role"] == "assistant":
+                        return JSONResponse({
+                            "assistant_message": msg["content"],
+                            "continue": not director_state.get("completed", False),
+                            "brief_ready": director_state.get("completed", False)
+                        })
+            # First time - return greeting
+            return JSONResponse({
+                "assistant_message": "Hello! I'm your Creative Director. Tell me about your story idea - what genre, themes, or characters are you thinking about?",
+                "continue": True,
+                "brief_ready": False
+            })
+        
+        # Call director agent
+        from app.agents.director import CreativeDirectorAgent
+        director = CreativeDirectorAgent()
+
+        result = await director.continue_conversation(
+            project_type=project_type,
+            conversation_history=director_state["messages"],
+            user_message=message,
+            turn_count=director_state["turn_count"],
+            total_tokens=director_state["total_tokens"]
+        )
+
+        # Update director state
+        director_state["messages"] = result.get("conversation_history", director_state["messages"])
+        director_state["turn_count"] += 1
+        director_state["total_tokens"] += result.get("tokens_used", 0)
+        director_state["completed"] = not result.get("continue", True)
+
+        # Save updated state into project brief_json
+        session = get_session()
+        try:
+            project = session.query(Project).filter_by(id=project_id).first()
+            if project:
+                brief_data["director_state"] = director_state
+
+                # If brief generated, save it
+                if result.get("brief"):
+                    # If brief is a pydantic model, export as dict
+                    if hasattr(result["brief"], "model_dump"):
+                        brief_data["brief"] = result["brief"].model_dump()
+                    else:
+                        brief_data["brief"] = result["brief"]
+
+                project.brief_json = json.dumps(brief_data)
+                session.commit()
+        finally:
+            session.close()
+
+        return JSONResponse({
+            "assistant_message": result.get("assistant_message", "..."),
+            "continue": result.get("continue", True),
+            "brief_ready": director_state["completed"]
+        })
+
+    except Exception as e:
+        logger.error(f"Conversation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/projects/{project_id}/generate")
@@ -242,7 +336,6 @@ async def start_generation(project_id: int):
             session.close()
 
         # ✅ Parse brief JSON
-        import json
         brief_data = json.loads(brief_json) if brief_json else {}
         initial_prompt = brief_data.get("initial_prompt", "Generate a story")
 

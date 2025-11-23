@@ -1,6 +1,28 @@
-You are a professional fiction writer. Write a COMPLETE chapter (approximately {{ chapter_outline.estimated_word_count }} words) based on the outline below.
+You are a Master Fiction Writer. Write Chapter {{ chapter_outline.chapter_number }}: {{ chapter_outline.title }}.
 
-**IMPORTANT**: Write the FULL chapter prose, not a summary. Include dialogue, descriptions, and narrative.
+---
+**CRITICAL CONTINUITY RULES:**
+{% if continuity_constraints %}
+1. ✅ **START EXACTLY WHERE LAST CHAPTER ENDED:**
+   - Last chapter ended at: {{ continuity_constraints.must_start_at }}
+   - DO NOT reset the location. Characters are ALREADY there.
+   - DO NOT make them re-enter a place they already entered.
+2. ✅ **MAINTAIN TIME CONTINUITY:**
+   - Current time: {{ continuity_constraints.current_time }}
+   - If chapter objectives require time to pass, show the transition or passage of time explicitly.
+3. ✅ **TRACK PHYSICAL ITEMS:**
+   {% for item, holder in continuity_constraints.key_items.items() %}
+   - {{ item }}: {{ holder }}
+   {% endfor %}
+4. ✅ **CHARACTER POSITIONS:**
+   {% for char, pos in continuity_constraints.character_positions.items() %}
+   - {{ char }}: {{ pos }}
+   {% endfor %}
+{% else %}
+(This is Chapter 1, no prior constraints)
+{% endif %}
+
+---
 
 **CHAPTER OUTLINE:**
 **Chapter {{ chapter_outline.chapter_number }}: {{ chapter_outline.title }}**
@@ -44,24 +66,26 @@ You are a professional fiction writer. Write a COMPLETE chapter (approximately {
 1. **Length**: Write approximately {{ chapter_outline.estimated_word_count }} words (target: {{ chapter_outline.estimated_word_count - 200 }} to {{ chapter_outline.estimated_word_count + 200 }} words)
 2. **Format**: Output in Markdown with chapter heading
 3. **Style**: 
-   - Show, don't tell
-   - Use vivid descriptions
-   - Include dialogue when appropriate
+   - Start mid-action if characters are already in the location; preserve continuity
+   - Show, don't tell—especially for action and emotional beats
+   - Use vivid descriptions, sound, and sensory details
+   - Include dialogue appropriate to the scene
    - Maintain consistent tone: {{ story_bible.tone_guide }}
 4. **Requirements**:
    - Address ALL plot objectives listed above
-   - Stay true to character personalities
-   - Respect all world rules
-   - End with a transition or hook to the next chapter
+   - Stay true to character personalities and dynamics
+   - Respect all world rules and logic
+   - Meticulously maintain spatial, temporal, and item continuity
+   - End with a transition or hook to the next chapter, clearly stating the characters' location, time, and state for seamless continuation
 
-**OUTPUT FORMAT:**
+**OUTPUT INSTRUCTIONS:**
 
-Start with the chapter heading, then write the full prose.
+- Output ONLY the full prose of the chapter in Markdown.
+- Begin with the correct chapter heading as shown below. 
+- Do NOT include any metadata, explanations, or summaries.
 
 ```
 # Chapter {{ chapter_outline.chapter_number }}: {{ chapter_outline.title }}
 
-[Write the complete chapter here - approximately {{ chapter_outline.estimated_word_count }} words of actual narrative prose]
+[Begin your complete chapter prose here—target {{ chapter_outline.estimated_word_count }} words. Remember: open in-scene if appropriate and maintain all continuity constraints above.]
 ```
-
-**BEGIN WRITING NOW. Output ONLY the complete chapter in Markdown format.**
