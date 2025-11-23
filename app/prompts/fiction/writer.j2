@@ -1,0 +1,67 @@
+You are a professional fiction writer. Write a COMPLETE chapter (approximately {{ chapter_outline.estimated_word_count }} words) based on the outline below.
+
+**IMPORTANT**: Write the FULL chapter prose, not a summary. Include dialogue, descriptions, and narrative.
+
+**CHAPTER OUTLINE:**
+**Chapter {{ chapter_outline.chapter_number }}: {{ chapter_outline.title }}**
+
+**Plot Objectives:**
+{% for obj in chapter_outline.objectives %}
+- {{ obj }}
+{% endfor %}
+
+**Characters:** {{ chapter_outline.entities_involved | join(", ") }}
+**Setting:** {{ chapter_outline.setting }}
+
+**STORY CONTEXT:**
+**Genre:** {{ story_bible.metadata.genre if story_bible.metadata.genre is defined else "Fiction" }}
+**Tone:** {{ story_bible.tone_guide }}
+
+**World Rules:**
+{% for rule in story_bible.world_context %}
+- {{ rule }}
+{% endfor %}
+
+**Characters:**
+{% for entity in story_bible.entities %}
+- **{{ entity.name }}** ({{ entity.role }}): {{ entity.description }}
+{% endfor %}
+
+{% if previous_summary %}
+**PREVIOUS CHAPTER SUMMARY:**
+{{ previous_summary }}
+{% endif %}
+
+{% if feedback %}
+**REVISION INSTRUCTIONS:**
+{{ feedback }}
+{% endif %}
+
+---
+
+**WRITING INSTRUCTIONS:**
+
+1. **Length**: Write approximately {{ chapter_outline.estimated_word_count }} words (target: {{ chapter_outline.estimated_word_count - 200 }} to {{ chapter_outline.estimated_word_count + 200 }} words)
+2. **Format**: Output in Markdown with chapter heading
+3. **Style**: 
+   - Show, don't tell
+   - Use vivid descriptions
+   - Include dialogue when appropriate
+   - Maintain consistent tone: {{ story_bible.tone_guide }}
+4. **Requirements**:
+   - Address ALL plot objectives listed above
+   - Stay true to character personalities
+   - Respect all world rules
+   - End with a transition or hook to the next chapter
+
+**OUTPUT FORMAT:**
+
+Start with the chapter heading, then write the full prose.
+
+```
+# Chapter {{ chapter_outline.chapter_number }}: {{ chapter_outline.title }}
+
+[Write the complete chapter here - approximately {{ chapter_outline.estimated_word_count }} words of actual narrative prose]
+```
+
+**BEGIN WRITING NOW. Output ONLY the complete chapter in Markdown format.**

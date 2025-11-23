@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Cognitive Prose Engine{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="/" class="logo">
+                <span class="logo-icon">🧠</span>
+                Cognitive Prose Engine
+            </a>
+            <div class="nav-links">
+                <a href="/" class="nav-link">Projects</a>
+                <a href="/create" class="nav-link">New Project</a>
+                <a href="#" class="nav-link" id="quotaBtn">Quota</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Quota Modal -->
+    <div id="quotaModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>📊 API Quota Usage</h2>
+            <div id="quotaStats">Loading...</div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

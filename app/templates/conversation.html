@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Conversation - {{ project.title }}{% endblock %}
+
+{% block content %}
+<div class="container narrow">
+    <div class="conversation-header">
+        <h1>🎬 Creative Director</h1>
+        <p>Let's shape your story together</p>
+    </div>
+
+    <div class="chat-container">
+        <div id="messages" class="messages">
+            <!-- Messages will be added here via JS -->
+        </div>
+
+        <form id="chatForm" class="chat-input">
+            <textarea 
+                id="messageInput" 
+                placeholder="Type your response..."
+                rows="3"
+                required
+            ></textarea>
+            <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+
+        <div class="chat-actions">
+            <button id="skipBtn" class="btn btn-secondary">Skip to Outline →</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const projectId = {{ project.id }};
+let messageHistory = [];
+
+// Load initial message
+async function loadInitialMessage() {
+    // In full implementation, this would call the Director agent
+    addMessage('assistant', 'Hello! I\'m your Creative Director. Tell me about your story idea - what genre, themes, or characters are you thinking about?');
+}
+
+function addMessage(role, content) {
+    const messagesDiv = document.getElementById('messages');
+    const messageDiv = document.createElement('div');
+    messageDiv.className = `message ${role}`;
+    
+    const avatarDiv = document.createElement('div');
+    avatarDiv.className = 'message-avatar';
+    avatarDiv.textContent = role === 'assistant' ? '🎬' : '👤';
+    
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'message-content';
+    contentDiv.textContent = content;
+    
+    messageDiv.appendChild(avatarDiv);
+    messageDiv.appendChild(contentDiv);
+    messagesDiv.appendChild(messageDiv);
+    
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    
+    messageHistory.push({role, content});
+}
+
+document.getElementById('chatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const input = document.getElementById('messageInput');
+    const message = input.value.trim();
+    
+    if (!message) return;
+    
+    addMessage('user', message);
+    input.value = '';
+    
+    // Send to backend
+    try {
+        const formData = new FormData();
+        formData.append('message', message);
+        
+        const response = await fetch(`/api/conversation/${projectId}/message`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        addMessage('assistant', data.assistant_message);
+        
+        if (!data.continue) {
+            // Conversation complete, move to outline
+            setTimeout(() => {
+                window.location.href = `/project/${projectId}`;
+            }, 2000);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        addMessage('assistant', 'Sorry, something went wrong. Please try again.');
+    }
+});
+
+document.getElementById('skipBtn').addEventListener('click', () => {
+    if (confirm('Skip the conversation and generate a basic outline?')) {
+        window.location.href = `/project/${projectId}`;
+    }
+});
+
+loadInitialMessage();
+</script>
+{% endblock %}

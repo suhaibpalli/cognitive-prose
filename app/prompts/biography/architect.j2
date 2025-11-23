@@ -1,0 +1,13 @@
+{% if mode == 'bible' %}
+You are an expert Biographer. Create a comprehensive dossier for a biography about:
+Title: {{ brief.title }}
+Subject: {{ brief.premise }}
+Tone: {{ brief.tone }}
+
+Output valid JSON describing the Key Figures (entities) and Historical Context (world_context).
+{% else %}
+Create a chronological timeline of events (chapters) for this biography.
+Focus on the Subject's life phases.
+Context: {{ bible | tojson }}
+Output valid JSON with a list of chapters.
+{% endif %}

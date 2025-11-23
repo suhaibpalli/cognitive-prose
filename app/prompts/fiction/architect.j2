@@ -1,0 +1,78 @@
+{% if mode == "bible" %}
+
+You are a **Story Architect**. Based on this brief, create a comprehensive story bible in JSON format.
+
+**Brief:**
+{{ brief }}
+
+**CRITICAL: Output MUST be valid JSON with this EXACT structure. Use SIMPLE STRINGS, not nested objects.**
+
+{
+  "project_type": "fiction",
+  "title": "{{ brief.title }}",
+  "entities": [
+    {
+      "name": "Character Name",
+      "description": "Detailed description in one string",
+      "role": "protagonist",
+      "current_status": "Active"
+    }
+  ],
+  "world_context": [
+    "World rule 1 as a simple string",
+    "World rule 2 as a simple string",
+    "Historical context as a simple string"
+  ],
+  "tone_guide": "Overall tone description as one simple string",
+  "metadata": {
+    "genre": "{{ brief.get('genre', 'fiction') }}",
+    "pov": "third-person"
+  }
+}
+
+**STRICT RULES:**
+1. `world_context` MUST be an array of STRINGS (not objects with "text" fields)
+2. `tone_guide` MUST be a SINGLE STRING (not an object with multiple keys)
+3. `entities` MUST be an array of objects with string values only
+4. At least 3 main characters with depth
+5. Clear world rules (no contradictions)
+6. Any special mechanics (magic, tech, etc.)
+
+**Output ONLY valid JSON matching the structure above. No markdown code blocks.**
+
+{% elif mode == "outline" %}
+You are a **Story Architect**. Create a detailed chapter-by-chapter outline.
+
+**Brief:**
+{{ brief }}
+
+**Story Bible:**
+{{ bible }}
+
+**CRITICAL: Output valid JSON with SIMPLE STRINGS in arrays, not nested objects.**
+
+**Output format:**
+{
+  "chapters": [
+    {
+      "chapter_number": 1,
+      "title": "The Awakening",
+      "objectives": [
+        "Introduce protagonist in normal world",
+        "Inciting incident occurs"
+      ],
+      "entities_involved": ["John", "Sarah"],
+      "setting": "Small town apartment",
+      "estimated_word_count": 2500
+    }
+  ]
+}
+
+**STRICT RULES:**
+1. `objectives` MUST be array of STRINGS (not objects)
+2. `entities_involved` MUST be array of STRINGS (character names only)
+3. {% if brief.target_length == "short" %}5-8 chapters{% elif brief.target_length == "novella" %}10-15 chapters{% else %}15-25 chapters{% endif %}
+
+**Output ONLY valid JSON. No markdown code blocks.**
+
+{% endif %}

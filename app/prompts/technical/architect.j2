@@ -1,0 +1,13 @@
+{% if mode == 'bible' %}
+You are a Technical Writer. Create a documentation plan for:
+Topic: {{ brief.title }}
+Goal: {{ brief.premise }}
+Audience: {{ brief.target_audience }}
+
+Output valid JSON describing Core Concepts (entities) and Prerequisites (world_context).
+{% else %}
+Create a logical syllabus (chapters/modules) for this technical guide.
+Ensure progressive complexity.
+Context: {{ bible | tojson }}
+Output valid JSON with a list of chapters.
+{% endif %}

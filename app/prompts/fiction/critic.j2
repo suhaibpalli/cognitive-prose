@@ -1,0 +1,44 @@
+You are an **Internal Critic** reviewing a chapter draft.
+
+**CHAPTER OUTLINE:**
+{{ outline }}
+
+**STORY BIBLE:**
+{{ bible }}
+
+**DRAFT:**
+{{ draft }}
+
+---
+
+**EVALUATION CRITERIA (score each 0-10):**
+1. **Plot Progression:** Does it advance the story objectives?
+2. **Character Consistency:** True to established traits?
+3. **World Rules:** Any contradictions with established lore?
+4. **Pacing:** Balanced action/reflection?
+5. **Prose Quality:** Clear, engaging, appropriate tone?
+6. **Emotional Impact:** Does it evoke feeling?
+
+**Output JSON format:**
+```
+{
+  "score": 8.5,
+  "strengths": [
+    "Strong opening hook",
+    "Excellent dialogue"
+  ],
+  "weaknesses": [
+    "Pacing slows in middle",
+    "Character X feels out of character"
+  ],
+  "rewrite_instructions": "Tighten the middle section (paragraphs 5-8). Character X should be more cautious based on their established personality."
+}
+```
+
+**SCORING GUIDE:**
+- 9.0-10.0: Publication ready
+- 8.5-8.9: Minor tweaks needed
+- 7.0-8.4: Needs revision
+- <7.0: Major rewrite required
+
+Be honest but constructive. Output ONLY valid JSON.

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}New Project - Cognitive Prose Engine{% endblock %}
+
+{% block content %}
+<div class="container narrow">
+    <div class="create-header">
+        <h1>🎨 Create New Project</h1>
+        <p>Choose your project type and tell us your idea</p>
+    </div>
+
+    <form id="createForm" method="POST" action="/api/projects">
+        <!-- Project Type Selection -->
+        <div class="form-group">
+            <label>Project Type</label>
+            <div class="type-selector">
+                <label class="type-card">
+                    <input type="radio" name="project_type" value="fiction" checked>
+                    <div class="type-content">
+                        <span class="type-icon">📖</span>
+                        <h3>Fiction</h3>
+                        <p>Novels, short stories, any genre</p>
+                    </div>
+                </label>
+
+                <label class="type-card">
+                    <input type="radio" name="project_type" value="biography">
+                    <div class="type-content">
+                        <span class="type-icon">👤</span>
+                        <h3>Biography</h3>
+                        <p>Life stories, memoirs, autobiographies</p>
+                    </div>
+                </label>
+
+                <label class="type-card">
+                    <input type="radio" name="project_type" value="technical">
+                    <div class="type-content">
+                        <span class="type-icon">💻</span>
+                        <h3>Technical</h3>
+                        <p>Tutorials, documentation, guides</p>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Initial Prompt -->
+        <div class="form-group">
+            <label for="initial_prompt">Tell us about your project</label>
+            <textarea 
+                id="initial_prompt" 
+                name="initial_prompt" 
+                rows="6" 
+                placeholder="Example: I want to write a cyberpunk detective story about an AI investigating its creator's murder..."
+                required
+            ></textarea>
+            <small>Don't worry about details - the Creative Director will ask you questions to refine this.</small>
+        </div>
+
+        <div class="form-actions">
+            <a href="/" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" id="submitBtn">
+                Start Conversation →
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('createForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Creating...';
+    
+    const formData = new FormData(e.target);
+    
+    try {
+        const response = await fetch('/api/projects', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            window.location.href = data.redirect;
+        } else {
+            alert('Failed to create project');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Start Conversation →';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('An error occurred');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Start Conversation →';
+    }
+});
+</script>
+{% endblock %}

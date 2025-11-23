@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.title }} - Generation{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="generation-header">
+        <div>
+            <h1>{{ project.title }}</h1>
+            <span class="project-type-badge {{ project.project_type.value }}">
+                {{ project.project_type.value.title() }}
+            </span>
+        </div>
+        <div class="header-actions">
+            {% if project.status == "completed" %}
+            <a href="/api/projects/{{ project.id }}/download" class="btn btn-primary">
+                📥 Download Book
+            </a>
+            {% else %}
+            <button id="startGenBtn" class="btn btn-primary">
+                🚀 Start Generation
+            </button>
+            {% endif %}
+
+            <!-- ✅ ADD THIS: Compile button for existing chapters -->
+            {% if chapters and chapters|length > 0 %}
+            <button id="compileBtn" class="btn btn-secondary">
+                📖 Compile Existing Chapters
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Progress Overview -->
+    <div class="progress-overview">
+        <div class="progress-stat">
+            <span class="stat-value">{{ project.completed_chapters }}</span>
+            <span class="stat-label">Chapters Complete</span>
+        </div>
+        <div class="progress-stat">
+            <span class="stat-value">{{ project.total_chapters }}</span>
+            <span class="stat-label">Total Chapters</span>
+        </div>
+        <div class="progress-stat">
+            <span class="stat-value">{{ "%.0f"|format((project.completed_chapters / project.total_chapters * 100) if project.total_chapters > 0 else 0) }}%</span>
+            <span class="stat-label">Progress</span>
+        </div>
+    </div>
+
+    <!-- Chapters List -->
+    <div class="chapters-section">
+        <h2>📑 Chapters</h2>
+        
+        {% if chapters %}
+        <div class="chapters-list">
+            {% for chapter in chapters %}
+            <div class="chapter-card" data-status="{{ chapter.status }}">
+                <div class="chapter-number">{{ chapter.chapter_number }}</div>
+                <div class="chapter-details">
+                    <h3>{{ chapter.title }}</h3>
+                    <div class="chapter-meta">
+                        <span class="chapter-status {{ chapter.status }}">
+                            {{ chapter.status }}
+                        </span>
+                        {% if chapter.critic_score %}
+                        <span class="chapter-score">
+                            ⭐ {{ "%.1f"|format(chapter.critic_score) }}/10
+                        </span>
+                        {% endif %}
+                        {% if chapter.word_count %}
+                        <span class="chapter-words">
+                            {{ chapter.word_count }} words
+                        </span>
+                        {% endif %}
+                        {% if chapter.retry_count > 0 %}
+                        <span class="chapter-retries">
+                            🔄 {{ chapter.retry_count }} rewrites
+                        </span>
+                        {% endif %}
+                    </div>
+                    {% if chapter.warning %}
+                    <div class="chapter-warning">
+                        ⚠️ {{ chapter.warning }}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-chapters">
+            <p>No chapters yet. Start generation to begin writing!</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Writer's Journal (Real-time logs) -->
+    <div class="journal-section">
+        <h2>✍️ Writer's Journal</h2>
+        <div id="journal" class="journal-log">
+            <p class="journal-entry">Waiting to start...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const projectId = {{ project.id }};
+
+document.getElementById('startGenBtn')?.addEventListener('click', async () => {
+    if (!confirm('Start generating the book? This may take 30-60 minutes.')) {
+        return;
+    }
+    
+    const btn = document.getElementById('startGenBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Generating...';
+    
+    addJournalEntry('🚀 Starting generation workflow...');
+    
+    try {
+        const response = await fetch(`/api/projects/${projectId}/generate`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            addJournalEntry('✅ Generation complete!');
+            if (data.warnings && data.warnings.length > 0) {
+                data.warnings.forEach(w => addJournalEntry(`⚠️ ${w}`));
+            }
+            setTimeout(() => location.reload(), 2000);
+        } else {
+            addJournalEntry('❌ Generation failed');
+            btn.disabled = false;
+            btn.textContent = '🚀 Start Generation';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        addJournalEntry('❌ Error: ' + error.message);
+        btn.disabled = false;
+        btn.textContent = '🚀 Start Generation';
+    }
+});
+
+// ✅ Compile existing chapters button
+document.getElementById('compileBtn')?.addEventListener('click', async () => {
+    if (!confirm('Compile book from existing chapters without re-running generation?')) {
+        return;
+    }
+
+    const btn = document.getElementById('compileBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Compiling...';
+
+    addJournalEntry('📖 Compiling book from existing chapters...');
+
+    try {
+        const response = await fetch(`/api/projects/${projectId}/compile`, {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            addJournalEntry(`✅ Book compiled successfully!`);
+            addJournalEntry(`📚 ${data.chapters_compiled} chapters included`);
+            addJournalEntry(`✨ ${data.chapters_approved} chapters approved`);
+
+            setTimeout(() => location.reload(), 2000);
+        } else {
+            addJournalEntry('❌ Compilation failed');
+            btn.disabled = false;
+            btn.textContent = '📖 Compile Existing Chapters';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        addJournalEntry('❌ Error: ' + error.message);
+        btn.disabled = false;
+        btn.textContent = '📖 Compile Existing Chapters';
+    }
+});
+
+function addJournalEntry(text) {
+    const journal = document.getElementById('journal');
+    const entry = document.createElement('p');
+    entry.className = 'journal-entry';
+    entry.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    journal.appendChild(entry);
+    journal.scrollTop = journal.scrollHeight;
+}
+
+// Poll for updates during generation
+let pollInterval;
+function startPolling() {
+    pollInterval = setInterval(async () => {
+        try {
+            const response = await fetch(`/api/projects/${projectId}/status`);
+            const data = await response.json();
+            
+            if (data.status === 'completed') {
+                clearInterval(pollInterval);
+                location.reload();
+            }
+        } catch (error) {
+            console.error('Polling error:', error);
+        }
+    }, 5000);
+}
+
+// Start polling if generation is in progress
+if ({{ 'true' if project.status == 'generating' else 'false' }}) {
+    startPolling();
+}
+</script>
+{% endblock %}
